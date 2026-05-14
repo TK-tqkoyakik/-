@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI 議事録メーカー</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    .custom-scrollbar::-webkit-scrollbar { width: 6px; }
+    .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+    .custom-scrollbar::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 20px; }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 p-4 md:p-8 font-sans">
+  <div class="max-w-6xl mx-auto">
+    <!-- Header -->
+    <header class="mb-8 text-center md:text-left">
+      <h1 class="text-3xl font-extrabold text-slate-800 flex items-center justify-center md:justify-start gap-3">
+        <span class="p-2 bg-blue-600 text-white rounded-lg shadow-sm">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+        </span>
+        AI 議事録メーカー
+      </h1>
+      <p class="text-slate-500 mt-2 text-sm">
+        マイクで音声を拾い、AIが自動で要点とタスクを議事録にまとめます。<br class="hidden md:block"/>
+        音声ファイルを使用したい場合は、PCで音声を再生しながら録音してください。
+      </p>
+    </header>
+
+    <div id="error-container" class="hidden mb-6 p-4 bg-red-50 border border-red-200 text-red-600 rounded-xl text-sm">
+      <span id="error-msg"></span>
+    </div>
+
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-6 h-[calc(100vh-180px)] min-h-[600px]">
+      
+      <!-- Left Panel: Transcription -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col">
+        <div class="flex justify-between items-center mb-4">
+          <h2 class="text-lg font-bold text-slate-700 flex items-center gap-2">
+            <div id="recording-indicator" class="w-2.5 h-2.5 rounded-full bg-slate-300"></div>
+            文字起こし
+          </h2>
+          <div class="flex gap-2">
+            <button id="record-btn" class="flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-blue-600 text-white hover:bg-blue-700 shadow-sm">
+              <span id="record-icon">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+              </span>
+              <span id="record-text">録音開始</span>
+            </button>
+            <button id="clear-btn" class="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg transition-colors" title="テキストをクリア">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="flex-1 relative">
+          <textarea id="transcript-textarea" class="w-full h-full p-4 border border-slate-200 rounded-xl resize-none focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-500 bg-slate-50/50 text-slate-700 text-sm leading-relaxed" placeholder="録音を開始すると、ここに文字起こしテキストが表示されます。手動で編集することも可能です。"></textarea>
+        </div>
+
+        <div class="mt-4">
+          <button id="generate-btn" class="w-full flex items-center justify-center gap-2 py-3 bg-slate-800 text-white rounded-xl font-medium hover:bg-slate-900 transition-colors disabled:bg-slate-300 disabled:cursor-not-allowed shadow-sm" disabled>
+            <span id="generate-icon">
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72Z"/><path d="m14 7 3 3"/><path d="M5 6v4"/><path d="M19 14v4"/><path d="M10 2v2"/><path d="M7 8H3"/><path d="M21 16h-4"/><path d="M11 3H9"/></svg>
+            </span>
+            <span id="generate-text">議事録を自動作成</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- Right Panel: Summary -->
+      <div class="bg-white rounded-2xl shadow-sm border border-slate-200 p-5 flex flex-col">
+        <div class="flex justify-between items-center mb-4">
+          <h2 class="text-lg font-bold text-slate-700 flex items-center gap-2">
+            📋 AI議事録
+          </h2>
+          <div class="flex gap-2">
+            <button id="copy-btn" class="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1 text-sm" title="コピー" disabled>
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg> <span class="hidden sm:inline">コピー</span>
+            </button>
+            <button id="download-btn" class="p-2 text-slate-500 hover:text-slate-800 hover:bg-slate-100 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-1 text-sm" title="ダウンロード" disabled>
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg> <span class="hidden sm:inline">保存</span>
+            </button>
+          </div>
+        </div>
+
+        <div id="summary-content" class="flex-1 overflow-y-auto p-4 border border-slate-100 rounded-xl bg-slate-50/30 custom-scrollbar">
+          <p class="text-slate-400 italic">ここに議事録が表示されます</p>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    // --- State Variables ---
+    let isRecording = false;
+    let finalTranscript = '';
+    let interimTranscript = '';
+    let summaryText = '';
+    let recognition = null;
+
+    // --- DOM Elements ---
+    const recordBtn = document.getElementById('record-btn');
+    const recordIcon = document.getElementById('record-icon');
+    const recordText = document.getElementById('record-text');
+    const clearBtn = document.getElementById('clear-btn');
+    const generateBtn = document.getElementById('generate-btn');
+    const generateIcon = document.getElementById('generate-icon');
+    const generateText = document.getElementById('generate-text');
+    const copyBtn = document.getElementById('copy-btn');
+    const downloadBtn = document.getElementById('download-btn');
+    const transcriptTextarea = document.getElementById('transcript-textarea');
+    const summaryContent = document.getElementById('summary-content');
+    const errorContainer = document.getElementById('error-container');
+    const errorMsgElement = document.getElementById('error-msg');
+    const recordingIndicator = document.getElementById('recording-indicator');
+
+    // --- Utility: Error Display ---
+    function showError(msg) {
+      if (msg) {
+        errorMsgElement.textContent = msg;
+        errorContainer.classList.remove('hidden');
+      } else {
+        errorContainer.classList.add('hidden');
+      }
+    }
+
+    // --- Markdown Parser ---
+    function formatBold(text) {
+      return text.replace(/\*\*(.*?)\*\*/g, '<strong class="font-semibold text-slate-900">$1</strong>');
+    }
+
+    function renderMarkdown(text) {
+      if (!text) {
+        summaryContent.innerHTML = '<p class="text-slate-400 italic">ここに議事録が表示されます</p>';
+        return;
+      }
+
+      const lines = text.split('\n');
+      let html = '<div class="space-y-2 text-slate-800 leading-relaxed">';
+      
+      lines.forEach(line => {
+        if (line.startsWith('# ')) html += `<h1 class="text-2xl font-bold mt-6 mb-3 text-slate-900">${formatBold(line.substring(2))}</h1>`;
+        else if (line.startsWith('## ')) html += `<h2 class="text-xl font-bold mt-5 mb-2 border-b border-slate-200 pb-1 text-slate-800">${formatBold(line.substring(3))}</h2>`;
+        else if (line.startsWith('### ')) html += `<h3 class="text-lg font-bold mt-4 mb-1 text-slate-700">${formatBold(line.substring(4))}</h3>`;
+        else if (line.match(/^-\s+\[ \]\s+/)) {
+          html += `<li class="ml-5 flex items-start gap-2 mt-1"><input type="checkbox" class="mt-1.5" disabled><span>${formatBold(line.replace(/^-\s+\[ \]\s+/, ''))}</span></li>`;
+        }
+        else if (line.startsWith('- ')) html += `<li class="ml-5 list-disc mt-1">${formatBold(line.substring(2))}</li>`;
+        else if (line.trim() === '') html += `<div class="h-2"></div>`;
+        else html += `<p class="mt-1">${formatBold(line)}</p>`;
+      });
+
+      html += '</div>';
+      summaryContent.innerHTML = html;
+    }
+
+    // --- UI Updaters ---
+    function updateRecordUI() {
+      if (isRecording) {
+        recordBtn.className = "flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-red-50 text-red-600 hover:bg-red-100 border border-red-200";
+        recordIcon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><rect width="12" height="12" x="6" y="6" rx="2" ry="2"/></svg>';
+        recordText.textContent = "録音停止";
+        recordingIndicator.className = "w-2.5 h-2.5 rounded-full bg-red-500 animate-pulse";
+      } else {
+        recordBtn.className = "flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-blue-600 text-white hover:bg-blue-700 shadow-sm";
+        recordIcon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>';
+        recordText.textContent = "録音開始";
+        recordingIndicator.className = "w-2.5 h-2.5 rounded-full bg-slate-300";
+      }
+    }
+
+    function updateGenerateBtnState() {
+      const text = transcriptTextarea.value.trim();
+      generateBtn.disabled = text.length === 0;
+    }
+
+    // --- Speech Recognition Setup ---
+    function initSpeechRecognition() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        showError('お使いのブラウザは音声認識をサポートしていません。ChromeまたはEdgeをご利用ください。');
+        return false;
+      }
+
+      recognition = new SpeechRecognition();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = 'ja-JP';
+
+      recognition.onresult = (event) => {
+        let interim = '';
+        let finalStr = finalTranscript;
+
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          if (event.results[i].isFinal) {
+            finalStr += event.results[i][0].transcript + '。';
+          } else {
+            interim += event.results[i][0].transcript;
+          }
+        }
+        
+        finalTranscript = finalStr;
+        interimTranscript = interim;
+        transcriptTextarea.value = finalTranscript + interimTranscript;
+        updateGenerateBtnState();
+      };
+
+      recognition.onerror = (event) => {
+        console.error('Speech recognition error', event.error);
+        if (event.error === 'not-allowed') {
+          showError('マイクへのアクセスがブロックされています。ブラウザのURLバーにあるマイクアイコンから許可してください。');
+          stopRecording();
+        } else if (event.error !== 'no-speech' && event.error !== 'aborted') {
+          showError(`音声認識エラーが発生しました: ${event.error}`);
+          stopRecording();
+        }
+      };
+
+      recognition.onend = () => {
+        if (isRecording) {
+          try {
+            recognition.start();
+          } catch (e) {
+            console.error("Failed to restart recognition:", e);
+          }
+        }
+      };
+
+      return true;
+    }
+
+    function stopRecording() {
+      isRecording = false;
+      if (recognition) recognition.stop();
+      interimTranscript = '';
+      transcriptTextarea.value = finalTranscript;
+      updateRecordUI();
+    }
+
+    // --- Event Listeners ---
+    recordBtn.addEventListener('click', () => {
+      showError('');
+      
+      if (!recognition) {
+        if (!initSpeechRecognition()) return;
+      }
+
+      if (isRecording) {
+        stopRecording();
+      } else {
+        isRecording = true;
+        updateRecordUI();
+        try {
+          recognition.start();
+        } catch (e) {
+          console.error("Recognition start error:", e);
+          showError("マイクの起動に失敗しました。");
+          stopRecording();
+        }
+      }
+    });
+
+    clearBtn.addEventListener('click', () => {
+      if (window.confirm('文字起こしテキストをクリアしますか？')) {
+        finalTranscript = '';
+        interimTranscript = '';
+        transcriptTextarea.value = '';
+        summaryText = '';
+        renderMarkdown('');
+        copyBtn.disabled = true;
+        downloadBtn.disabled = true;
+        updateGenerateBtnState();
+      }
+    });
+
+    transcriptTextarea.addEventListener('input', (e) => {
+      finalTranscript = e.target.value;
+      interimTranscript = '';
+      updateGenerateBtnState();
+    });
+
+    generateBtn.addEventListener('click', async () => {
+      const fullText = transcriptTextarea.value.trim();
+      if (!fullText) return;
+
+      showError('');
+      generateBtn.disabled = true;
+      generateIcon.innerHTML = '<div class="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>';
+      generateText.textContent = '議事録を生成中...';
+      
+      summaryContent.innerHTML = `
+        <div class="flex flex-col items-center justify-center h-full text-slate-400 space-y-4">
+          <div class="w-8 h-8 border-4 border-blue-100 border-t-blue-600 rounded-full animate-spin"></div>
+          <p>AIが内容を分析し、見やすく整理しています...</p>
+        </div>
+      `;
+
+      try {
+        const apiKey = ""; // API Key Injected dynamically
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+
+        const prompt = `以下のテキストは会議の音声認識による文字起こしです。
+誤字脱字や不要な相槌が含まれる可能性がありますが、文脈から推測して内容を整理し、以下のフォーマットで議事録を作成してください。
+
+【フォーマット】
+# 議事録
+## 会議の概要
+（会議の主な目的やテーマを1〜2文で）
+
+## 主な決定事項
+- 
+- 
+
+## 話し合われたトピックと内容
+### [トピック1]
+- [内容]
+### [トピック2]
+- [内容]
+
+## 今後のタスク（To-Do）
+- [ ] [タスク内容] : [担当者]
+
+---
+文字起こしテキスト：
+${fullText}`;
+
+        const payload = {
+          contents: [{ parts: [{ text: prompt }] }],
+          systemInstruction: { parts: [{ text: "あなたはプロフェッショナルなアシスタントです。構造化された読みやすいMarkdown形式で的確な議事録を作成してください。" }] }
+        };
+
+        const delays = [1000, 2000, 4000, 8000, 16000];
+        let apiResult = "議事録の生成に失敗しました。";
+        
+        for (let i = 0; i < 5; i++) {
+          try {
+            const response = await fetch(url, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload)
+            });
+            if (!response.ok) throw new Error(`API Error: ${response.status}`);
+            const data = await response.json();
+            apiResult = data.candidates?.[0]?.content?.parts?.[0]?.text || apiResult;
+            break;
+          } catch (error) {
+            if (i === 4) throw error;
+            await new Promise(resolve => setTimeout(resolve, delays[i]));
+          }
+        }
+
+        summaryText = apiResult;
+        renderMarkdown(summaryText);
+        copyBtn.disabled = false;
+        downloadBtn.disabled = false;
+
+      } catch (err) {
+        showError('議事録の生成中にエラーが発生しました。時間を置いて再度お試しください。');
+        renderMarkdown('');
+      } finally {
+        generateIcon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72Z"/><path d="m14 7 3 3"/><path d="M5 6v4"/><path d="M19 14v4"/><path d="M10 2v2"/><path d="M7 8H3"/><path d="M21 16h-4"/><path d="M11 3H9"/></svg>';
+        generateText.textContent = '議事録を自動作成';
+        updateGenerateBtnState();
+      }
+    });
+
+    copyBtn.addEventListener('click', () => {
+      if (!summaryText) return;
+      const textArea = document.createElement("textarea");
+      textArea.value = summaryText;
+      document.body.appendChild(textArea);
+      textArea.select();
+      try {
+        document.execCommand('copy');
+        alert('議事録をクリップボードにコピーしました。');
+      } catch (err) {
+        showError('コピーに失敗しました。');
+      }
+      document.body.removeChild(textArea);
+    });
+
+    downloadBtn.addEventListener('click', () => {
+      if (!summaryText) return;
+      const blob = new Blob([summaryText], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `議事録_${new Date().toLocaleDateString('ja-JP').replace(/\//g, '')}.md`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    });
+
+  </script>
+</body>
+</html>
